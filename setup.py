@@ -115,8 +115,8 @@ class UploadCommand(Command):
             self.status('Adding and pushing git tags to origin and public...')
             os.system('git tag v{0}'.format(version))
             os.system('git push origin --tags')
-            os.system('git push https://github.com/mad-lab/transit master')
-            os.system('git push https://github.com/mad-lab/transit --tags')
+            os.system('git push https://github.com/ioerger/transit master')
+            os.system('git push https://github.com/ioerger/transit --tags')
         else:
             self.status("Exiting...")
             sys.exit()
@@ -153,12 +153,14 @@ setup(
     long_description_content_type='text/markdown',
 
     # The project's main homepage.
-    url='https://github.com/mad-lab/transit',
-    download_url='https://github.com/mad-lab/transit',
+    url='https://github.com/ioerger/transit',
+    download_url='https://github.com/ioerger/transit',
 
     # Author details
-    author='Michael A. DeJesus',
-    author_email='mad@cs.tamu.edu',
+    #author='Michael A. DeJesus',
+    #author_email='mad@cs.tamu.edu',
+    author='Thomas R. Ioerger',
+    author_email='ioerger@cs.tamu.edu',
 
     # Choose your license
     license='GNU GPL',
