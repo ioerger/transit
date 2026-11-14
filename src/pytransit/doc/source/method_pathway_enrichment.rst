@@ -60,6 +60,7 @@ Usage
      -LFC_col <int>     : indicate column with log2FC (starting with 0; can also be negative, i.e. -1 means last col) (used for ranking genes by SLPV or LFC) (default: 6)
      -p <float>         : exponent to use in calculating enrichment score; recommend trying 0 or 1 (as in Subramaniam et al, 2005)
      -Nperm <int>       : number of permutations to simulate for null distribution to determine p-value (default=10000)
+     -sort <ascending|descending> := direction to rank the genes (based on LFCs or SLPV, whichever used); default = ascending
  for FET...
      -focusLFC pos|neg  :  filter the output to focus on results with positive (pos) or negative (neg) LFCs (default: "all", no filtering)
      -minLFC <float>    :  filter the output to include only genes that have a megnitude of LFC greater than the specified value (default: 0) (e.g. '-minLFC 1' means analyze only genes with 2-fold change or greater)
@@ -133,17 +134,25 @@ Parameters
 
     `Subramanian, A., Tamayo, P., Mootha, V. K., Mukherjee, S., Ebert, B. L., Gillette, M. A., ... & Mesirov, J. P. (2005).  `ene set enrichment analysis: a knowledge-based approach for interpreting genome-wide expression profiles. Proceedings of the National Academy of Sciences, 102(43), 15545-15550. <http://www.pnas.org/content/102/43/15545.short>`_
 
-    GSEA can be used with GO terms.
+    Enrichment scores are normalized as described in the GSEA paper, with Normalized Enrichment Score (NES) reported in the output file.  Our implementation tracks both *positive* and *negative* peaks in enrichment (ES) curves (for detecting clustering of genes in geneset at either end of the ranking).  For more info, see the section on Output format below.
+
+    Ranking genes by SLPV is recommended because it is (mostly) correlated with LFC, but takes certainty into account.  LFCs can be misleading and might look artificially high or low for some genes, especially with noisy data (or small genes).  High variability among replicate measures (insertion counts) can reduce the significance (hence magnitude of SLPV) and thereby de-prioritize such genes, leaving genes with more confident, repeatable changes in insertion counts at the top (and bottom) of the ranking.  However, if you want to run pathway analysis with genes sorted based on LFCs, you can specify that with the '\-\-ranking' flag.
+    
+    GSEA can be used with GO terms (though it can be slow).
 
     Additional flags for GSEA:
 
-    - **-ranking SLPV|LFC**: method used to rank all genes; SLPV is signed-log-p-value (default); LFC is log2-fold-change from resampling
+    - **\-ranking SLPV|LFC**: method used to rank all genes; SLPV is signed-log-p-value (default); LFC is log2-fold-change from resampling
 
-    - **-p <float>**: exponent to use in calculating enrichment score; recommend trying '-p 0' (default) or '-p 1' (as used in Subramaniam et al, 2005)
+    - **\-p <float>**: exponent to use in calculating enrichment score; recommend trying '\-\-p 0' (default) or '\-\-p 1' (as used in Subramaniam et al, 2005)
 
-    - **-Nperm <int>**: number of permutations to simulate for null distribution to determine p-value (default=10000)
+    - **\-Nperm <int>**: number of permutations to simulate for null distribution to determine p-value (default=10000)
 
-    - **\-\-LFC_col <int>**: indicate column with log2FC (starting with 0; can also be negative, i.e. -1 means last col) (used for ranking genes by SLPV or LFC) (default: 6)
+    - **\-LFC_col <int>**: indicate column with log2FC (starting with 0; can also be negative, i.e. -1 means last col) (used for ranking genes by SLPV or LFC) (default: 6, for resampling files)
+
+    - **\-sort ascending|descending**: can be used to invert the ranking; by default, LFCs (or SLPVs) are sorted lowest-to-highest (ascending); adding '--sort descending' will sort them highest-to-lowest
+
+    Note that, for TnSeq, it makes sense to sort genes lowest-to-highest, since negative LFCs represent genes that are conditionally more essential (fewer insertions) in a treatment condition relative to a reference condition. For RNAseq, it makes more sense to sort genes from highest-to-lowest, since positive LFCs represent up-regulated genes.
 
 
   **-M ONT**
@@ -231,23 +240,27 @@ Output File Formats
 The files include various information in the header (lines prefixed by '#'), including the command that
 was executed (with flags), overall number of genes, and a summary of significant pathways.
 
-For **GSEA** analysis, the columns in the output file are:
 
- * **pathway id**
- * **description** - pathway name
- * **num_genes** - number of genes in the pathway
- * **mean_rank** - average rank of pathway genes (with 1 being most positive LFC or most significant, depending on whether sorting on LFC or SLPV) among all genes in genome
- * **GSEA_NES** - normalized_enrichment_score; enrichment scores are calculated and then normalized as described in `(Subramaniam et al., 2005) <http://www.pnas.org/content/102/43/15545.short>`_
- * **pval** - P-value calculated using permutations, as described in `(Subramaniam et al., 2005) <http://www.pnas.org/content/102/43/15545.short>`_
- * **qval** - P-value adjusted using Benjamini-Hochberg correction for multiple tests
- * **genes** - list of genes in the pathway sorted by rank, with their ranks in parentheses
+For FET and ONT, output files contain the following columns:
 
-The output file is sorted by NES, from pathways with most positive enrichment to most negative.
-
-The criterion for statistical significance is genes with **'qval<0.05'**.
-
-Note that while the genes with the most extreme NES are usually the most significant,
-the correlation is not perfect, because significance also depends on the gene set size.
++-------------------------+------------------------------------------------------------------------------------+
+| Column Name             | Column Description                                                                 | 
++=========================+====================================================================================+
+| Pathway                 | The pathways of interest using the pathway file selected                           |
++-------------------------+------------------------------------------------------------------------------------+
+| Pathway Description     | Description of the Pathway of interest                                             |
++-------------------------+------------------------------------------------------------------------------------+
+| Number of Genes in Path | Number of Total Genes in the Pathway, using the associations file selected         |
++-------------------------+------------------------------------------------------------------------------------+
+| Enrichment Score        | Enrichment Score of the Pathway (definition depends on method)                     |
++-------------------------+------------------------------------------------------------------------------------+
+| P Value                 | P Value Determined by the Pathway Enrichment Analysis Method selected              |
++-------------------------+------------------------------------------------------------------------------------+
+| Adj P Value             | FDR-corrected P Value (Benjamini-Hochberg)                                         |
++-------------------------+------------------------------------------------------------------------------------+
+| Relevant Genes          | | In the output files from FET and ONT, these are genes in the intersection of the |
+|                         | | pathway and the selected hits (Qval<0.05, or topk), with (ranks) in parentheses. |
++-------------------------+------------------------------------------------------------------------------------+
 
 
 For **FET** analysis, the columns in the output file are:
@@ -265,6 +278,44 @@ For **FET** analysis, the columns in the output file are:
  * **qval** - P-value adjusted using Benjamini-Hochberg correction for multiple tests
  * **description** - pathway name
  * **genes** - list of genes in the pathway sorted by rank, with their ranks in parentheses
+
+For FET, the **Enrichment Score** is the log2 of the ratio of the proportion of genes of the pathway among the 'hits' relative to the proportion in the genome overall (with pseudocounts).
+
+For GSEA, the output files contain these columns:
+
++-------------------------+------------------------------------------------------------------------------------+
+| Column Name             | Column Description                                                                 | 
++=========================+====================================================================================+
+| Pathway                 | The pathways of interest using the pathway file selected                           |
++-------------------------+------------------------------------------------------------------------------------+
+| Pathway Description     | Description of the Pathway of interest                                             |
++-------------------------+------------------------------------------------------------------------------------+
+| Number of Genes in Path | Number of Total Genes in the Pathway, using the associations file selected         |
++-------------------------+------------------------------------------------------------------------------------+
+| NES                     | Normalized Enrichment Score (see GSEA paper); can be positive or negative          |
++-------------------------+------------------------------------------------------------------------------------+
+| ES_peak                 | location in the rank order where the Enrichment Score reaches its peak (or valley) |
++-------------------------+------------------------------------------------------------------------------------+
+| P Value                 | P Value Determined by the permutation simulation of Null distn. (see GSEA paper)   |
++-------------------------+------------------------------------------------------------------------------------+
+| Adj P Value             | FDR-corrected P Value (Benjamini-Hochberg)                                         |
++-------------------------+------------------------------------------------------------------------------------+
+| Relevant Genes          | All genes in the pathway, with (ranks) in parentheses.                             |
++-------------------------+------------------------------------------------------------------------------------+
+    
+The output file is sorted by NES, from pathways with most positive enrichment to most negative.
+
+The criterion for statistical significance is genes with **'qval<0.05'**.
+
+Note that while the genes with the most extreme NES are usually the most significant,
+the correlation is not perfect, because significance also depends on the gene set size.
+
+Notes:
+ * Enrichment scores are normalized as described in the GSEA paper, with Normalized Enrichment Scores (NES) reported in the output file.  
+ * The pathways in the output file are sorted by NES. 
+ * Our implementation tracks both *positive* and *negative* peaks in enrichment (ES) curves (for detecting clustering of genes in geneset at either end of the ranking).  Negative peaks can occur when there is enrichment of genes in a pathway/geneset at the *other* end of the ranking, i.e. conditionally *less* essential genes (with increased insertions), or down-regulated genes (for RNAseq).  **Negative peaks are indicated by NES<0**.  However, one can also invert the ranking and re-run pathway-enrichment using '\-\-sort'.  
+ * We also report the *location* (or rank, 'ES_peak') where the peak in the ES curve occurs.  Usually, the most significant genes with positive NES ('enriched') will have low ES_peaks (at ranks between 0 and the mid-point, Ngenes/2), while genes with negative NES ('depleted') will have high ES_peaks (between Ngenes/2 and the end of the ranking, Ngenes).  However, ES_peak does not seem to be very reliable (there are a couple cases where it can be misleading).  
+ * To interpet these metrics for a pathway, take a look at the ranks of the genes in the pathway listed in the right-hand column. Pathways with NES<0 might have genes clustered at the *end* of the ranking.  (also confirm that the sign of the LFCs for these genes in the resampling input file is what you expect.)
 
 |
 

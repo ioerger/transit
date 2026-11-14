@@ -80,7 +80,7 @@ class PathwayGUI(base.AnalysisGUI):
 class PathwayMethod(base.AnalysisMethod):
 
   def __init__(self,resamplingFile,associationsFile,pathwaysFile,outputFile,method,PC=0,Nperm=10000,p=0,ranking="SLPV",Pval_col=-2,Qval_col=-1,LFC_col=6, 
-               focusLFC="all", minLFC=0, qvalCutoff=1, topk=-1): # default cols are for resampling files
+               focusLFC="all", minLFC=0, qvalCutoff=1, topk=-1, sort="ascending"): # default cols are for resampling files
     base.AnalysisMethod.__init__(self, short_name, long_name, short_desc, long_desc, open(outputFile,"w"), None) # no annotation file
     self.resamplingFile = resamplingFile
     self.associationsFile = associationsFile
@@ -99,6 +99,7 @@ class PathwayMethod(base.AnalysisMethod):
     self.Nperm = Nperm # for GSEA
     self.p = p # for GSEA
     self.ranking = ranking # for GSEA
+    self.sort = sort # for GSEA
 
   @classmethod
   def fromGUI(self, wxobj):
@@ -124,6 +125,7 @@ class PathwayMethod(base.AnalysisMethod):
     Nperm = int(kwargs.get("Nperm", "10000")) # for GSEA
     p = float(kwargs.get("p","0")) # for GSEA
     ranking = kwargs.get("ranking","SLPV") # for GSEA
+    sort = kwargs.get("sort","ascending") # should I add this to GUI?
 
     if method not in "FET GSEA ONT".split(): 
       print("error: method %s not recognized" % method)
@@ -136,11 +138,11 @@ class PathwayMethod(base.AnalysisMethod):
       sys.exit(0)
 
     return self(resamplingFile,associations,pathways,output,method,PC=PC,Nperm=Nperm,p=p,ranking=ranking,Pval_col=Pval_col,Qval_col=Qval_col,LFC_col=LFC_col, 
-                focusLFC=focusLFC, minLFC=minLFC, qvalCutoff=qvalCutoff, topk=topk)
+                focusLFC=focusLFC, minLFC=minLFC, qvalCutoff=qvalCutoff, topk=topk, sort=sort)
 
   @classmethod
   def usage_string(self):
-    return """python3 %s pathway_enrichment <resampling_file> <associations> <pathways> <output_file> [-M <FET|GSEA|GO>] [-PC <int>] [-ranking SLPV|LFC] [-p <float>] [-Nperm <int>] [-Pval_col <int>] [-Qval_col <int>]  [-LFC_col <int>]
+    return """python3 %s pathway_enrichment <resampling_file> <associations> <pathways> <output_file> [-M <FET|GSEA|GO>] [OPTIONAL ARGS...]
 
 Optional parameters:
  -M FET|GSEA|ONT:     method to use, FET for Fisher's Exact Test (default), GSEA for Gene Set Enrichment Analysis (Subramaniam et al, 2005), or ONT for Ontologizer (Grossman et al, 2007)
@@ -151,6 +153,7 @@ Optional parameters:
    -LFC_col <int>     : indicate column with log2FC (starting with 0; can also be negative, i.e. -1 means last col) (used for ranking genes by SLPV or LFC) (default: 6)
    -p <float>         : exponent to use in calculating enrichment score; recommend trying 0 or 1 (as in Subramaniam et al, 2005)
    -Nperm <int>       : number of permutations to simulate for null distribution to determine p-value (default=10000)
+   -sort ascending|descending : direction to sort the genes (based on rankning metric); default=ascending
  for FET...
    -focusLFC pos|neg  :  filter the output to focus on results with positive (pos) or negative (neg) LFCs (default: "all", no filtering)
    -minLFC <float>    :  filter the output to include only genes that have a magnitude of LFC greater than the specified value (default: 0) (e.g. '-minLFC 1' means analyze only genes with 2-fold change or greater)
@@ -231,7 +234,7 @@ Optional parameters:
   # ranks and scores are hashes from genes into ranks and SLPV
   # when p=0, ES(S) reduces to the standard K-S statistic; p=1 is used in PNAS paper
     
-  def enrichment_score(self,A,ranks,scores,p=0):
+  def enrichment_score(self,A,ranks,scores,p=0,verbose=False):
     n = len(ranks); n2 = int(n/2.0)
     Aranks = [ranks.get(x,n2) for x in A] # default to middle if not found
     Ascores = [scores.get(x,0) for x in A] # default to 0 if not found
@@ -242,7 +245,7 @@ Optional parameters:
     NR = sum(powers)
     if NR==0: return 0 # special case
     Nmiss = n-len(A) # totalGenes-hits
-    powersum,best = 0,0
+    powersum,best,peak = 0,0,-1
     for i in range(len(powers)):
       powersum += powers[i]    
       Phit = powersum/float(NR)
@@ -250,8 +253,10 @@ Optional parameters:
       #es = abs(Phit-Pmiss) # looking for max deviation
       #if es>best: best = es
       es = Phit-Pmiss # looking for max deviation
-      if abs(es)>abs(best): best = es
-    return best
+      if abs(es)>abs(best): best,peak = es,Aranks[i]
+      #if es>best: best = es # positive peaks only
+      if verbose: print(i,Aranks[i],es)
+    return best,peak
     
   def mean_rank(self,A,orfs2ranks): 
     n2 = len(orfs2ranks.keys())/2
@@ -303,7 +308,14 @@ Optional parameters:
     indexes = numpy.random.permutation(indexes).tolist() 
     pairs = [pairs[i] for i in indexes]
 
-    pairs.sort(key=lambda x: x[1],reverse=True) # emulate ranking genes with *higher* correlation (expression, pos LFC) at top
+    #pairs.sort(key=lambda x: x[1],reverse=True) 
+    # to emulate ranking genes with *higher* values at top (e.g. pos LFC, up-regulation), use '-sort descending'
+    if self.sort not in ["ascending","descending"]:
+      print("error: arg for -sort must be 'ascending' or 'descending'")
+      sys.exit(0)
+    sortdir = False if self.sort=="ascending" else True
+    pairs.sort(key=lambda x: x[1], reverse=sortdir)  
+
     orfs2rank,orfs2score = {},{}
     for i,(orf,score) in enumerate(pairs): 
       orfs2score[orf] = score
@@ -317,24 +329,26 @@ Optional parameters:
       num_genes_in_pathway = len(orfs)
       if num_genes_in_pathway<2: continue # skip pathways with less than 2 genes
       mr = self.mean_rank(orfs,orfs2rank)
-      es = self.enrichment_score(orfs,orfs2rank,orfs2score,p=self.p) # could be pos or neg
+      verbose = False # True if term=="I.G.13" else False
+      es,peak = self.enrichment_score(orfs,orfs2rank,orfs2score,p=self.p,verbose=verbose) # could be pos or neg
       larger = 0
       null_dist = []
       for n in range(Nperm):
         perm = random.sample(allgenes,num_genes_in_pathway) # compare to enrichment score for random sets of genes of same size
-        e2 = self.enrichment_score(perm,orfs2rank,orfs2score,p=self.p)
+        e2,nullpeak = self.enrichment_score(perm,orfs2rank,orfs2score,p=self.p)
         null_dist.append(e2)
         if abs(e2)>abs(es): larger += 1
+        #if (es>=0 and e2>es) or (es<0 and e2<es): higher += 1 # this might be better
         if n>100 and larger>10: break # adaptive: can stop after seeing 10 events (permutations with larger ES)
       NES = self.calc_NES(es,null_dist)
       pval = larger/float(n)
       #print("pathway=%s (%s), ES=%s, NES=%s, pval=%s" % (term,len(orfs),es,NES,pval))
-      vals = ['#',term,num_genes_in_pathway,mr,es,pval,ontology.get(term,"?")]
+      #vals = ['#',term,num_genes_in_pathway,mr,NES,pval,ontology.get(term,"?")]
       #sys.stderr.write(' '.join([str(x) for x in vals])+'\n')
       pctg=(100.0*i)/Total
       text = "Running Pathway Enrichment Method... %5.1f%%" % (pctg)
       self.progress_update(text, i)      
-      results.append((term,mr,NES,pval))
+      results.append((term,peak,NES,pval))
     
     results.sort(key=lambda x: x[2],reverse=True) # sort on NES
     pvals = [x[-1] for x in results]
@@ -343,27 +357,29 @@ Optional parameters:
 
     n2 = int(len(data)/2)
     up,down = 0,0
-    for term,mr,es,pval,qval in results:
+    for term,peak,NES,pval,qval in results:
       if qval<0.05:
-        if mr<n2: up += 1
+        #if peak <n2: up += 1
+        if NES>0: up += 1
         else: down += 1
 
-    self.write("# significant pathways enriched for conditionally ESSENTIAL genes: %s (qval<0.05, mean_rank<%s) (includes genes that are MORE required in condition B than A)" % (up,n2))
-    for term,mr,es,pval,qval in results:
-      if qval<0.05 and mr<n2: self.write("#   %s %s (mean_rank=%s)" % (term,ontology.get(term,"?"),mr))
-    self.write("# significant pathways enriched for conditionally NON-ESSENTIAL genes: %s (qval<0.05, mean_rank>%s) (includes genes that are LESS required in condition B than A)" % (down,n2))
-    for term,mr,es,pval,qval in results:
-      if qval<0.05 and mr>n2: self.write("#   %s %s (mean_rank=%s)" % (term,ontology.get(term,"?"),mr))
+    self.write("# significant pathways enriched for genes at top of ranking: %s (qval<0.05, NES>0) (includes genes that are MORE required in condition B than A)" % up)
+    for term,peak,NES,pval,qval in results:
+      if qval<0.05 and NES>0: self.write("#   %s %s (size=%d, NES=%0.3f, ES_peak=%s)" % (term,ontology.get(term,"?"),len(terms2orfs[term]),NES,peak))
+    self.write("# significant pathways enriched for genes at bottom of ranking: %s (qval<0.05, NES<0) (includes genes that are LESS required in condition B than A)" % down)
+    for term,peak,NES,pval,qval in results:
+      if qval<0.05 and NES<0: self.write("#   %s %s (NES=%0.3f, ES_peak=%s)" % (term,ontology.get(term,"?"),NES,peak))
     self.write("# pathways sorted by mean_rank")
 
-    self.output.write('\t'.join("#pathway description num_genes mean_rank GSEA_NES(normalized_enrichment_score) pval qval genes".split())+'\n')
-    for term,mr,es,pval,qval in results:
+    self.output.write('\t'.join("#pathway description num_genes GSEA_NES ES_peak pval qval genes".split())+'\n')
+    for term,peak,NES,pval,qval in results:
       rvs = terms2orfs[term]
       rvinfo = [(x,genenames.get(x,"?"),orfs2rank.get(x,n2)) for x in rvs]
       rvinfo.sort(key=lambda x: x[2])
       rvs = ["%s/%s (%s)" % x for x in rvinfo]
       rvs = ' '.join(rvs)
-      vals = [term,ontology.get(term,"?"),len(terms2orfs[term]),"%0.1f" % mr]+["%0.6f" % x for x in [es,pval,qval]]+[rvs]
+      #vals = [term,ontology.get(term,"?"),len(terms2orfs[term]),"%d" % peak]+["%0.6f" % x for x in [NES,pval,qval]]+[rvs]
+      vals = [term,ontology.get(term,"?"),len(terms2orfs[term]),"%0.3f" % NES,"%d" % peak,"%0.6f" % pval,"%0.6f" % qval,rvs]
       self.output.write('\t'.join([str(x) for x in vals])+'\n')
     self.output.close()
 
