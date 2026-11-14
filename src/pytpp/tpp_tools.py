@@ -293,7 +293,8 @@ def extract_staggered(infile,outfile,vars):
     if a>=P and a<=Q:
       gstart,gend = a+lenTn,readlen
       if b!=-1: gend = b; vars.truncated_reads += 1
-      minReadLen = 15 if vars.protocol.lower() == "mme1" else 20
+      #minReadLen = 15 if vars.protocol.lower() == "mme1" else 20 # might get changed by user with -minReadLen flag
+      minReadLen = vars.minReadLen
       if gend-gstart < minReadLen: continue # too short # I should make this a param
       output.write(header+"\n")
       output.write(line[gstart:gend]+"\n")
@@ -508,7 +509,9 @@ def template_counts(ref,sam,bcfile,vars):
         if intcode in [83,99]: vars.proper_read_pairs += 1 # code[6]==1 and code[1]==1; does not include 0 or 16 for single-read
         if intcode in [81,97]:
           vars.improper_read_pairs += 1
-          if vars.allow_improper==False: continue
+          FragSize,maxFragSize = abs(int(w[8])),2000
+          if vars.allow_improper==False or FragSize>maxFragSize: continue # reject if R1-R2 distance is > 2kb 
+          # (could also check that they are on opposite strands)
         vars.mapped += 1
 
         readlen = len(w[9])
@@ -1353,6 +1356,7 @@ def initialize_globals(vars, args=[], kwargs={}):
     vars.allow_improper = False # allow improperly-mapped read-pairs
     vars.improper_read_pairs = 0
     vars.proper_read_pairs = 0
+    vars.minReadLen = 20 # set to 15 if protocol=Mme1 below
     
     # Update defaults
     protocol = kwargs.get("protocol", "").lower()
@@ -1368,6 +1372,7 @@ def initialize_globals(vars, args=[], kwargs={}):
         vars.protocol = protocol
         if vars.protocol in ["Sassetti","Mme1"]: vars.transposon = "Himar1"
         if vars.protocol=="Tn5": vars.transposon = "Tn5"
+        if vars.protocol=="Mme1": vars.minReadLen = 15 # use .lower()?
     if "himar1" in kwargs:
         vars.transposon = "Himar1"
     if "tn5" in kwargs:
@@ -1403,6 +1408,9 @@ def initialize_globals(vars, args=[], kwargs={}):
         vars.window_size = int(kwargs["window-size"])
         if vars.window_size < 6:
             raise ValueError("Error: window-size cannot be less than 6")
+
+    if "minReadLen" in kwargs:
+        vars.minReadLen = int(kwargs["minReadLen"])
 
     if "primer-start-window" in kwargs:
         w = kwargs["primer-start-window"]
@@ -1442,6 +1450,7 @@ def read_config(vars):
     if len(w)>=2 and w[0]=='mismatches1': vars.mm1 = int(w[1])
     if len(w)>=2 and w[0]=='maxreads': vars.maxreads = int(w[1])
     if len(w)>=2 and w[0]=='window_size': vars.window_size = int(w[1])
+    if len(w)>=2 and w[0]=='minReadLen': vars.minReadLen = int(w[1])
     if len(w)>=2 and w[0]=='primer_start_window': v = w[1].split(','); vars.primer_start_window = (int(v[0]),int(v[1]))
     if len(w)>=2 and w[0]=='transposon': vars.transposon = w[1]
     if len(w)>=2 and w[0]=='protocol': vars.protocol = " ".join(w[1:])
@@ -1449,6 +1458,7 @@ def read_config(vars):
     if len(w)>=2 and w[0]=='barseq_catalog_in': vars.barseq_catalog_in = w[1]
     if len(w)>=2 and w[0]=='barseq_catalog_out': vars.barseq_catalog_out = w[1]
 
+# should add minReadLen
 
 def save_config(vars):
   f = open("tpp.cfg","w")
@@ -1462,6 +1472,7 @@ def save_config(vars):
   f.write("mismatches1 %s\n" % vars.mm1)
   f.write("primer_start_window %s,%s\n" % (vars.primer_start_window[0],vars.primer_start_window[1]))
   f.write("window_size %s\n" % vars.window_size)
+  f.write("minReadLen %s\n" % vars.minReadLen)
   if vars.maxreads>-1: f.write("maxreads %s\n" % vars.maxreads)
   f.write("transposon %s\n" % vars.transposon)
   f.write("protocol %s\n" % vars.protocol)
@@ -1471,8 +1482,6 @@ def save_config(vars):
   f.close()
 
 def show_help():
-  #print('usage: python PATH/src/tpp.py -bwa <EXECUTABLE_WITH_PATH> -ref <fasta-file|comma_separated_list> -reads1 <FASTQ_OR_FASTA_FILE> [-reads2 <FASTQ_OR_FASTA_FILE>] -output <BASE_FILENAME> [-maxreads <N>] [-mismatches <N>] [-flags "<STRING>"] [-tn5|-himar1] [-primer <seq>] [-primer-start-window INT,INT] [-window-size INT] [-barseq_catalog_in|_out <file>] [-replicon-ids <comma_separated_list_of_names>]')
-
   print('usage: python PATH/src/tpp.py -bwa <EXECUTABLE_WITH_PATH> -ref <fasta-file|comma_separated_list> -reads1 <FASTQ_OR_FASTA_FILE> [-reads2 <FASTQ_OR_FASTA_FILE>] -output <BASE_FILENAME> [OPTIONAL ARGS]')
   print('  OPTIONAL ARGS:')
   print('    -protocol [Sassetti|Tn5|Mme1] # which sample prep protocol was used?; sassetti protocol is the default; this sets the default transposon and primer sequence')
@@ -1482,9 +1491,10 @@ def show_help():
   print('    -flags "<STRING>"  # args to pass to BWA')
   print('    -bwa-alg [aln|mem] # Algorithm to use for mapping reads with bwa; default is \'aln\'' )
   print('    -primer-start-window INT,INT # position in read to search for start of primer; default is: [0,20]')
-  print('    -window-size INT   # automatic method to set window')
+  print('    -window-size <INT> # set window size to search for Tn prefix; default:-1, but 20 bp would be equivalent to start window of [0,20]')
   print('    -allow-improperly-mapped-read-pairs  # in rare cases, this can help increase mapped reads (e.g. if fragment size distribution is very short); see statistics in *.tn_stats output')
   #print('    -barseq_catalog_in|-barseq_catalog_out <file>')
+  print('    -minReadLen <INT>  # genomic part after trimming-off adapter; default=20 (or 15 for the MmeI protocol)')
   print('    -replicon-ids <comma_separated_list_of_names> # if multiple replicons/genomes/contigs/sequences were provided in -ref, give them names.')
   print('                                                  # Enter \'auto\' for autogenerated ids.')
 

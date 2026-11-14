@@ -473,6 +473,7 @@ The Mme1 protocol generally assumes reads do NOT include the primer prefix, and 
 
             self.vars.transposon = self.transposon.GetStringSelection()
             self.vars.protocol = self.protocol.GetValue()
+            self.vars.minReadLen = 15 if vars.protocol.lower() == "mme1" else 20 # right now, cannot change this in the GUI
 
             self.vars.bwa = bwapath
             self.vars.fq1 = fq1
