@@ -290,13 +290,12 @@ Optional parameters:
         # the old way: rank by SLPV=sign(LFC)*log10(pval)
         #   note: genes with lowest p-val AND negative LFC have highest scores (like positive correlation)
         #   there could be lots of ties with pval=0 or 1, but so be it (there are probably fewer such ties than with Qvals) (randomize order below) 
-        # 12/9/24 (TRI):
-        #   I am changing this to SLPV=sign(LFC)*(-log10(pval)), so now genes with pos LFC are ranked at top
+        # genes are sorted in Ascending order by default, so those with most negative LFC go at the Top of the ranking
 
         #Pval_col = headers.index("p-value")
         Pval = float(w[self.Pval_col])
         LFC = float(w[self.LFC_col])
-        SLPV = (-1 if LFC<0 else 1)*(-1*math.log(Pval+0.000001,10)) # changing to sgn*(-log10(Pval))
+        SLPV = (-1 if LFC<0 else 1)*(math.log(Pval+0.000001,10)) 
         pairs.append((orf,SLPV))
       elif self.ranking=="LFC": 
         #LFC_col = headers.index("log2FC")
