@@ -101,6 +101,10 @@ class PathwayMethod(base.AnalysisMethod):
     self.ranking = ranking # for GSEA
     self.sort = sort # for GSEA
 
+    if self.sort not in ["ascending","descending"]: # validation
+      print("error: arg for -sort must be 'ascending' or 'descending'")
+      sys.exit(0)
+
   @classmethod
   def fromGUI(self, wxobj):
     pass
@@ -283,36 +287,19 @@ Optional parameters:
     self.write("# ranking genes by %s" % self.ranking)
     self.write("# total genes: %s, mean rank: %s" % (len(data),n2))
 
-    pairs = [] # pair are: rv and score (SLPV)
+    # this approach it makes it necessary to define both LFC_col and Pval_col, regardless of whehter user is sorting by LFC or SLPV
+    scores = [] # list of: (ORF, LFC, SLPV)
     for w in data:
       orf = w[0]
-      if self.ranking=="SLPV": 
-        # the old way: rank by SLPV=sign(LFC)*log10(pval)
-        #   note: genes with lowest p-val AND negative LFC have highest scores (like positive correlation)
-        #   there could be lots of ties with pval=0 or 1, but so be it (there are probably fewer such ties than with Qvals) (randomize order below) 
-
-        #Pval_col = headers.index("p-value")
-        Pval = float(w[self.Pval_col])
-        LFC = float(w[self.LFC_col])
-        SLPV = (-1 if LFC<0 else 1) * -1 * math.log(Pval+0.000001,10)) # changing to sgn*(-log10(Pval)) because log(Pval) is generally negative
-        pairs.append((orf,SLPV))
-      elif self.ranking=="LFC": 
-        #LFC_col = headers.index("log2FC")
-        LFC = float(w[self.LFC_col])
-        pairs.append((orf,LFC))
-
-    # pre-randomize ORFs, to avoid genome-position bias in case of ties in pvals (e.g. 1.0)
-    indexes = range(len(pairs))
-    indexes = numpy.random.permutation(indexes).tolist() 
-    pairs = [pairs[i] for i in indexes]
-
-    #pairs.sort(key=lambda x: x[1],reverse=True) 
-    # to emulate ranking genes with *higher* values at top (e.g. pos LFC, up-regulation), use '-sort descending'
-    if self.sort not in ["ascending","descending"]:
-      print("error: arg for -sort must be 'ascending' or 'descending'")
-      sys.exit(0)
-    sortdir = False if self.sort=="ascending" else True
-    pairs.sort(key=lambda x: x[1], reverse=sortdir)  
+      Pval = float(w[self.Pval_col])
+      LFC = float(w[self.LFC_col])
+      SLPV = (-1 if LFC<0 else 1) * -1 * math.log(Pval+0.0001,10) # changing to sgn*(-log10(Pval)) because log(Pval) is generally negative
+      scores.append((orf,LFC,SLPV))
+    scores.sort(key=lambda x: x[1]) # sort first by LFC ascending (will help break ties if later sort by SPLV)
+    if self.ranking=="LFC": pairs = [(x[0],x[1]) for x in scores] # pairs are rv and selected score (LFC or SLPV)
+    if self.ranking=="SLPV": pairs = [(x[0],x[2]) for x in scores]
+    if self.sort=="descending": pairs.sort(key=lambda x: x[1], reverse=True)  
+    else: pairs.sort(key=lambda x: x[1])  
 
     orfs2rank,orfs2score = {},{}
     for i,(orf,score) in enumerate(pairs): 
@@ -366,7 +353,7 @@ Optional parameters:
       if qval<0.05 and NES>0: self.write("#   %s %s (size=%d, NES=%0.3f, ES_peak=%s)" % (term,ontology.get(term,"?"),len(terms2orfs[term]),NES,peak))
     self.write("# significant pathways enriched for genes at bottom of ranking: %s (qval<0.05, NES<0) (includes genes that are LESS required in condition B than A)" % down)
     for term,peak,NES,pval,qval in results:
-      if qval<0.05 and NES<0: self.write("#   %s %s (NES=%0.3f, ES_peak=%s)" % (term,ontology.get(term,"?"),NES,peak))
+      if qval<0.05 and NES<0: self.write("#   %s %s (size=%d, NES=%0.3f, ES_peak=%s)" % (term,ontology.get(term,"?"),len(terms2orfs[term]),NES,peak))
     self.write("# pathways sorted by mean_rank")
 
     self.output.write('\t'.join("#pathway description num_genes GSEA_NES ES_peak pval qval genes".split())+'\n')
