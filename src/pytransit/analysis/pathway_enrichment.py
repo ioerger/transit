@@ -287,13 +287,13 @@ Optional parameters:
     self.write("# ranking genes by %s" % self.ranking)
     self.write("# total genes: %s, mean rank: %s" % (len(data),n2))
 
-    # this approach it makes it necessary to define both LFC_col and Pval_col, regardless of whehter user is sorting by LFC or SLPV
+    # this approach makes it necessary to define both LFC_col and Pval_col, regardless of whehter user is sorting by LFC or SLPV
     scores = [] # list of: (ORF, LFC, SLPV)
     for w in data:
       orf = w[0]
       Pval = float(w[self.Pval_col])
       LFC = float(w[self.LFC_col])
-      SLPV = (-1 if LFC<0 else 1) * -1 * math.log(Pval+0.0001,10) # changing to sgn*(-log10(Pval)) because log(Pval) is generally negative
+      SLPV = (-1 if LFC<0 else 1) * -1 * math.log(Pval+0.0001,10) # changing to sign*(-log10(Pval)) because log(Pval) is generally negative
       scores.append((orf,LFC,SLPV))
     scores.sort(key=lambda x: x[1]) # sort first by LFC ascending (will help break ties if later sort by SPLV)
     if self.ranking=="LFC": pairs = [(x[0],x[1]) for x in scores] # pairs are rv and selected score (LFC or SLPV)
@@ -316,16 +316,18 @@ Optional parameters:
       mr = self.mean_rank(orfs,orfs2rank)
       verbose = False # True if term=="I.G.13" else False
       es,peak = self.enrichment_score(orfs,orfs2rank,orfs2score,p=self.p,verbose=verbose) # could be pos or neg
+
       larger = 0
       null_dist = []
       for n in range(Nperm):
         perm = random.sample(allgenes,num_genes_in_pathway) # compare to enrichment score for random sets of genes of same size
         e2,nullpeak = self.enrichment_score(perm,orfs2rank,orfs2score,p=self.p)
         null_dist.append(e2)
-        if abs(e2)>abs(es): larger += 1
-        #if (es>=0 and e2>es) or (es<0 and e2<es): higher += 1 # this might be better
+        if abs(e2)>abs(es): larger += 1 # count larger events in either tail
+        #if (es>=0 and e2>es) or (es<0 and e2<es): larger += 1 # 1 tail only
         if n>100 and larger>10: break # adaptive: can stop after seeing 10 events (permutations with larger ES)
       NES = self.calc_NES(es,null_dist)
+
       pval = larger/float(n)
       #print("pathway=%s (%s), ES=%s, NES=%s, pval=%s" % (term,len(orfs),es,NES,pval))
       #vals = ['#',term,num_genes_in_pathway,mr,NES,pval,ontology.get(term,"?")]
