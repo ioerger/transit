@@ -110,6 +110,11 @@ Usage
                             (replace max count in each gene with 2nd highest; helps mitigate effect of outliers)
         -sr             :=  site-restricted resampling; more sensitive, might find a few more significant conditionally essential genes
 
+.. NOTE::
+  Although adaptive resampling is not turned on by default, I always use '-a' when doing resampling.  The run-time is greatly reduced, and the results are mostly equivalent.  Also, if you get too few significant genes, you might try turning on site-restricted resampling (with '-sr').  See below for more commentary on it.
+
+|
+
 Parameters
 ----------
 
@@ -329,19 +334,32 @@ typical threshold for conditional essentiality on is q-value < 0.05.
 +-----------------+-----------------------------------------------------------------+
 | Delta Mean      | Difference in the MEAN insertion counts.                        |
 +-----------------+-----------------------------------------------------------------+
+| SLPV            | Signed log P-value. (added in Dec 2026)                         |
++-----------------+-----------------------------------------------------------------+
 | p-value         | P-value calculated by the permutation test.                     |
 +-----------------+-----------------------------------------------------------------+
 | Adj. p-value    | Adjusted p-value controlling for the FDR (Benjamini-Hochberg)   |
 +-----------------+-----------------------------------------------------------------+
 
 
-**log2FC:** (log-fold-change, LFC)
-For each gene, the LFC is calculated as the log-base-2 of the
-ratio of mean insertion counts in the experimental (treated) condition vs. the
-control condition (untreated, reference).
-The default is PC=1, which avoids the result being undefined
-for genes with means of 0 in either condition.  Pseudocounts can be
-changed using the -PC flag (above).
+**log2FC** (log-fold-change, LFC): For each gene, the LFC is
+calculated as the log-base-2 of the ratio of mean insertion counts in
+the experimental (treated) condition vs. the control condition
+(untreated, reference).  The default is PC=1, which avoids the result
+being undefined for genes with means of 0 in either condition.
+Pseudocounts can be changed using the -PC flag (above).
+
+**SLPV** (signed log P-value): This is calculated as SLPV =
+sign(LFC) * -log10(Pval).  SLPV is correlated with raw LFC (if the LFC
+is negative, the SLPV is negative); however, unlike LFC, SLPV takes
+*certainty* into account.  For example, consider a gene has a high LFC,
+but it is only based on insertion counts at 1 or 2 sites.  Then the
+resampling will be less confident in it, resulting in an inflated
+P-value.  This can also happen for larger genes, especially when
+there is noise that causes high variability in the insertion counts.
+Thus one can use SLPV as a proxy for LFC that has been adjusted for
+statistical confidence.  This can be useful for ranking genes in
+Pathway Enrichment analysis.
 
 ::
 
