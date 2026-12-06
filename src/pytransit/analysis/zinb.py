@@ -4,7 +4,7 @@ import heapq
 import statsmodels.stats.multitest
 
 import time
-import sys
+import sys,math
 import collections
 import functools
 
@@ -656,11 +656,11 @@ class ZinbMethod(base.MultiConditionMethod):
             Rv = gene["rv"]
             means = [statsByRv[Rv]['mean'][group] for group in orderedStatGroupNames]
             PC = self.PC
-            if len(means)==2: LFCs = [numpy.math.log((means[1]+PC)/(means[0]+PC),2)] # still need to adapt this to use --ref if defined
+            if len(means)==2: LFCs = [math.log((means[1]+PC)/(means[0]+PC),2)] # still need to adapt this to use --ref if defined
             else: 
               if len(self.refs)==0: m = numpy.mean(means) # grand mean across all conditions
               else: m = numpy.mean([statsByRv[Rv]['mean'][group] for group in self.refs]) 
-              LFCs = [numpy.math.log((x+PC)/(m+PC),2) for x in means]
+              LFCs = [math.log((x+PC)/(m+PC),2) for x in means]
             vals = ([Rv, gene["gene"], str(len(RvSiteindexesMap[Rv]))] +
                     ["%0.1f" % statsByRv[Rv]['mean'][group] for group in orderedStatGroupNames] +
                     ["%0.3f" % x for x in LFCs]+
