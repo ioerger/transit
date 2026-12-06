@@ -2,12 +2,24 @@
 All notable changes to this project will be documented in this file.
 
 
+## Version 3.3.21 (2026-12-06)
+#### Transit1
+
+Major changes:
+  - pathway_enrichment: track best positive OR negative peak, fix NES calculation, added '--sort ascending|descending' flag
+  - resampling: added SLPV column to output files
+  - HMM confidence: changed post-processing method for identifying genes with possibly mis-labelled essentiality calls to Linear Discriminant Analysis
+  - TPP: added '-minReadLen' flag (for length of genomic portion of Read1 to map into genome; default is 20 bp, but users of MmeI protocol might want to lower it to 15 or 14 bp)
+    - also set max distance between reads to 2 kb for improperly mapped read-pairs
+  - updated documentation for all of these
+
+
 ## Version 3.3.20 (2025-12-23)
 #### Transit1-TPP
 
 Minor changes:
-  - added new flag '-allow-improperly-mapped-read-pairs' to TPP, and report statistics in *.tn_stats output file
-
+  - TPP: added new flag '-allow-improperly-mapped-read-pairs' to TPP
+  - also report metrics on properly and improperly mapped reads in *.tn_stats output file
 
 
 #########################################################
